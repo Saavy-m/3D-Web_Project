@@ -780,8 +780,6 @@ export function ExploreJourney() {
               className="absolute inset-0 w-full h-full"
               progress={transitionProgress}
               look="restrained"
-              particleCount={30000}
-              singleLayer
               dprMax={0.9}
               lowPower
             />

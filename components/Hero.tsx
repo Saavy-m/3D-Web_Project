@@ -317,7 +317,7 @@ export function HeroSection() {
           Precision Medicine
         </motion.p>
         <motion.p variants={fadeUp} className="text-white/70 text-sm font-light leading-relaxed">
-          Treatment pathways built from each patient's{' '}
+          Treatment pathways built from each patient&apos;s{' '}
           <span className="text-blue-300 font-medium">molecular profile</span>
         </motion.p>
         <motion.div variants={fadeUp} className="mt-3 flex items-center gap-2">
