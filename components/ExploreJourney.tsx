@@ -22,12 +22,18 @@
 
 import { useRef, useState, useEffect, Suspense, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import dynamic from 'next/dynamic'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, Stars, Center, useGLTF } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { motion, AnimatePresence, useMotionValue, useSpring } from 'framer-motion'
 import * as THREE from 'three'
 import { GLBSlot, HumanoidSlot } from './Model'
+
+const ParticleMorphScene = dynamic(
+  () => import('@/components/ParticleMorphScene').then((m) => m.ParticleMorphScene),
+  { ssr: false },
+)
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -75,7 +81,7 @@ const TOTAL_SCROLL = 3200
 // Nodes start in a helix-like cloud and converge toward a humanoid silhouette.
 // Links between nodes keep both stages feeling like one continuous structure.
 
-const MESH_NODES = Array.from({ length: 84 }, (_, i) => {
+export const MESH_NODES = Array.from({ length: 84 }, (_, i) => {
   const t = (i / 84) * Math.PI * 2
   const band = i % 3
 
@@ -119,7 +125,7 @@ const MESH_NODES = Array.from({ length: 84 }, (_, i) => {
   }
 })
 
-const MESH_LINKS = Array.from({ length: 84 }, (_, i) => [
+export const MESH_LINKS = Array.from({ length: 84 }, (_, i) => [
   { id: `n-${i}`, from: i, to: (i + 1) % 84, delay: (i % 12) * 0.015 },
   { id: `d-${i}`, from: i, to: (i + 7) % 84, delay: (i % 10) * 0.017 },
 ]).flat()
@@ -513,9 +519,10 @@ export function ExploreJourney() {
   // CSS scaleX that squeezes the DNA thinner across slides 2 & 3.
   // Direct motion value (no spring) for instant responsive width restoration on upward scroll.
   const dnaThinX = useMotionValue(1)
-  const prewarmHumanoid = displayProgress >= 0.4
+  const prewarmHumanoid = false
   const showHumanoid = phase === 'humanoid'
-  const showMeshBridge = phase === 'transform' || (phase === 'humanoid' && displayProgress < 0.68)
+  const showParticleMorphBridge = phase === 'transform' || (phase === 'humanoid' && displayProgress < 0.68)
+  const transitionProgress = Math.max(0, Math.min(1, (displayProgress - 0.40) / 0.28))
 
   // Lock page scroll
   useEffect(() => {
@@ -671,7 +678,7 @@ export function ExploreJourney() {
 
       {/* ── DNA R3F canvas ─────────────────────────────── */}
       <AnimatePresence initial={false}>
-        {(phase === 'dna' || phase === 'transform') && (
+        {phase === 'dna' && (
           <motion.div
             key="dna-canvas"
             className="absolute inset-0"
@@ -758,98 +765,25 @@ export function ExploreJourney() {
         )}
       </AnimatePresence>
 
-      {/* ── Particle block bridge — DNA → Humanoid transition ── */}
-      <ParticleBlockBridge displayProgress={displayProgress} />
-
-      {/* ── Particle-mesh morph bridge ─────────────────── */}
+      {/* ── Particle morph bridge — lightweight DNA → Humanoid transition ── */}
       <AnimatePresence>
-        {showMeshBridge && (
+        {showParticleMorphBridge && (
           <motion.div
             key={`burst-${burstKey}`}
             className="absolute inset-0 pointer-events-none z-[14]"
             initial={{ opacity: 1 }}
-            animate={{ opacity: phase === 'transform' ? 1 : 0.45 }}
+            animate={{ opacity: phase === 'transform' ? 1 : 0.55 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35 }}
           >
-            <svg
-              viewBox="-420 -420 840 840"
+            <ParticleMorphScene
               className="absolute inset-0 w-full h-full"
-              preserveAspectRatio="xMidYMid slice"
-            >
-              {MESH_LINKS.map((edge) => {
-                const from = MESH_NODES[edge.from]
-                const to = MESH_NODES[edge.to]
-                return (
-                  <motion.line
-                    key={edge.id}
-                    stroke="rgba(125, 211, 252, 0.35)"
-                    strokeWidth={1}
-                    initial={{ x1: from.sx, y1: from.sy, x2: to.sx, y2: to.sy, opacity: 0 }}
-                    animate={{
-                      x1: [from.sx, from.tx],
-                      y1: [from.sy, from.ty],
-                      x2: [to.sx, to.tx],
-                      y2: [to.sy, to.ty],
-                      opacity: [0, 0.75, 0.45],
-                    }}
-                    transition={{
-                      duration: 1.0,
-                      delay: edge.delay,
-                      times: [0, 0.62, 1],
-                      ease: [0.2, 0, 0.6, 1],
-                    }}
-                  />
-                )
-              })}
-            </svg>
-
-            {MESH_NODES.map((node) => (
-              <motion.div
-                key={node.id}
-                className="absolute rounded-full"
-                style={{
-                  width: node.size,
-                  height: node.size,
-                  left: '50%',
-                  top: '50%',
-                  marginLeft: -(node.size / 2),
-                  marginTop: -(node.size / 2),
-                  background: 'rgba(186,230,253,0.95)',
-                  boxShadow: '0 0 10px rgba(34,211,238,0.6)',
-                }}
-                initial={{ x: node.sx, y: node.sy, opacity: 0, scale: 0.8 }}
-                animate={{
-                  x: [node.sx, node.tx],
-                  y: [node.sy, node.ty],
-                  opacity: [0, 1, 0.5],
-                  scale: [0.8, 1, 0.9],
-                }}
-                transition={{
-                  duration: node.dur,
-                  delay: node.delay,
-                  times: [0, 0.58, 1],
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-              />
-            ))}
-
-            {/* Core pulse anchors both forms during morph */}
-            <motion.div
-              className="absolute rounded-full"
-              style={{
-                width: 420,
-                height: 420,
-                left: '50%',
-                top: '50%',
-                marginLeft: -210,
-                marginTop: -210,
-                border: '1px solid rgba(125,211,252,0.48)',
-                boxShadow: '0 0 70px rgba(56,189,248,0.28)',
-              }}
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: [0, 1.25, 1.9], opacity: [0, 0.8, 0] }}
-              transition={{ duration: 0.95, ease: 'easeOut' }}
+              progress={transitionProgress}
+              look="restrained"
+              particleCount={30000}
+              singleLayer
+              dprMax={0.9}
+              lowPower
             />
           </motion.div>
         )}
